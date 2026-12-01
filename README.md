@@ -25,20 +25,24 @@ java build.java build
 java build.java run -- hello world
 ```
 
-The first invocation compiles the build-tool sources in `tools/`, then launches the build tool. `run` compiles project sources from `src/` and launches the default main class, `Main`, passing it `hello` and `world`.
+`build.java` contains the complete build utility and is launched directly in Java source-file mode. `run` compiles project sources from `src/` and launches the default main class, `Main`, passing it `hello` and `world`.
 
 ## Tasks
 
 | Command | Description |
 | --- | --- |
-| `java build.java` or `java build.java build` | Compile Java sources under `src/` to `build/classes/`. |
+| `java build.java` or `java build.java build` | Compile configured Java sources and copy resources. |
 | `java build.java run` | Build and run the default main class (`Main`). |
 | `java build.java run -- hello world` | Build and pass `hello world` to the application. |
 | `java build.java run --main app.Main -- hello` | Run a different fully qualified main class. |
 | `java build.java run --jvm -ea -- test` | Pass a JVM option (`-ea`) before the main class. Repeat `--jvm OPT` for additional options. |
-| `java build.java sources` | List Java source files discovered under `src/`. |
+| `java build.java sources` | List Java source files discovered under configured source roots. |
+| `java build.java plan` | Show configured build inputs without executing commands. |
 | `java build.java doctor` | Print the project root and check `java`/`javac` availability. |
 | `java build.java exec -- COMMAND [ARGS...]` | Run an external command with the project root as its working directory. |
+| `java build.java test [--main CLASS] [--jvm OPT] [-- ARGS...]` | Run the configured test runner with assertions enabled and forward options/arguments. |
+| `java build.java verify` | Build and run configured tests, when a test runner is configured. |
+| `java build.java jar` | Build an executable JAR under `build/`. |
 | `java build.java clean` | Remove generated files under `build/`. |
 | `java build.java help` | Show command-line help. |
 
@@ -53,23 +57,17 @@ java build.java run --main app.Main -- --verbose "file with spaces.txt"
 ## Project layout
 
 ```text
-build.java          Bootstrap: compiles and launches the build tool
+build.java          Complete single-file build utility
 src/                Application Java source files
   Main.java         Example application
- tools/             Build tool implementation
-  BuildTool.java    CLI and task orchestration
-  BuildHelp.java    Help text
-  BuildUtils.java   General build helpers
-  CommandRunner.java Safe external process execution
-  FileUtils.java    Source discovery and filesystem helpers
-  RunOptions.java   Run-task option parsing
-build/              Generated classes (ignored by Git)
+build.properties    Optional project settings
+build/              Generated classes and artifacts (ignored by Git)
 ```
 
-The build currently recompiles all application sources on every `build` or `run`, and clears the previous application class output first so removed classes do not linger. The bootstrap also compiles the build-tool sources on each invocation. This favors straightforward behavior over incremental-build performance.
+The build recompiles all application sources on every `build` or `run`, and clears previous class output first so removed classes do not linger. Optional settings in `build.properties` configure source roots (`source.dir` or platform-separated `source.dirs`), `output.dir`, test and resource directories, main classes, compiler options, dependencies, JAR naming, and profiles. Select a profile with `-Dbuild.profile=NAME`; `profile.NAME.*` settings override base settings. `compile.classpath` and `runtime.classpath` configure dependency paths separately; legacy `classpath` supplies both defaults, and configured entries are validated. `plan` displays configured inputs without running commands. `build` copies resources; `test` runs a configured test-runner main class (from either the application or test output); `jar` packages an executable JAR. The utility is distributed as one Java source file. See [examples/README.md](examples/README.md) for complete runnable examples.
 
 ## Extending the build
 
-Build tasks are implemented in `tools/BuildTool.java`; small reusable helpers live in separate files under `tools/`. Add a task to the command dispatch and keep process invocation in `CommandRunner` (which uses `ProcessBuilder` argument lists rather than shell-concatenated commands). Edit compiler flags, source roots, output paths, and the default main class in `BuildTool.java`.
+All build tasks and helpers live in `build.java`. Add tasks to `BuildTool` and keep process invocation in `CommandRunner`, which uses `ProcessBuilder` argument lists rather than shell-concatenated commands. Since this is a single file, helper classes are package-private top-level classes.
 
 See [TODOS.md](TODOS.md) for possible future directions. The roadmap is exploratory, not a promise to implement every item.
