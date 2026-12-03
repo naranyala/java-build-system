@@ -36,7 +36,7 @@ This roadmap records likely work, not a commitment to implement every idea. The 
 
 ## Safety and quality
 
-- [ ] Validate destructive output paths so compilation/cleaning cannot remove project sources or unrelated directories.
+- [x] Validate destructive build outputs: only write generated outputs under `build/`, reject symlinked output paths, and refuse clean when configured inputs overlap the build directory.
 - [ ] Exercise whitespace/Unicode paths and platform path separators.
 - [ ] Add automated clean-checkout checks for the core and maintained examples without introducing a mandatory third-party test framework.
 - [ ] Verify subprocess argument boundaries and failure exit statuses.

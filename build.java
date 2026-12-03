@@ -90,7 +90,14 @@ final class BuildTool {
             case "test" -> { return test(args); }
             case "verify" -> { return verify(); }
             case "jar" -> { build(); return makeJar(); }
-            case "clean" -> { FileUtils.deleteTree(BUILD_DIR); System.out.println("cleaned build/"); return 0; }
+            case "clean" -> {
+                List<Path> inputs = protectedProjectPaths();
+                inputs.add(CLASSES_DIR);
+                FileUtils.validateClean(BUILD_DIR, inputs);
+                FileUtils.deleteTree(BUILD_DIR);
+                System.out.println("cleaned build/");
+                return 0;
+            }
             case "doctor" -> { doctor(); return 0; }
             case "sources" -> { listSources(); return 0; }
             case "exec" -> {
@@ -99,6 +106,13 @@ final class BuildTool {
             }
             default -> { System.err.println("Unknown task: " + task); BuildHelp.print(); return 2; }
         }
+    }
+
+    private static List<Path> protectedProjectPaths() {
+        List<Path> paths = new ArrayList<>(SOURCE_DIRS);
+        paths.addAll(RESOURCES_DIRS);
+        paths.add(TEST_DIR);
+        return paths;
     }
 
     private static List<String> compilerOptions() {
@@ -131,9 +145,12 @@ final class BuildTool {
         return output + (deps.isEmpty() ? "" : java.io.File.pathSeparator + deps);
     }
 
-    private static int compile(List<Path> sourceRoots, Path output, String extraClasspath) throws IOException, InterruptedException {
+    private static void compile(List<Path> sourceRoots, Path output, String extraClasspath) throws IOException, InterruptedException {
         List<Path> sources = allSources(sourceRoots);
         if (sources.isEmpty()) throw new IOException("No .java files found under " + sourceRoots);
+        List<Path> protectedPaths = protectedProjectPaths();
+        protectedPaths.add(CLASSES_DIR);
+        FileUtils.validateBuildOutput(output, BUILD_DIR, protectedPaths);
         FileUtils.deleteTree(output); FileUtils.createDirectories(output);
         List<String> command = new ArrayList<>(List.of("javac", "-encoding", "UTF-8"));
         command.addAll(compilerOptions());
@@ -146,7 +163,6 @@ final class BuildTool {
         int status = CommandRunner.run(command, ROOT);
         if (status != 0) throw new IOException("javac failed with exit code " + status);
         System.out.println("compiled " + sources.size() + " source file(s) -> " + ROOT.relativize(output));
-        return status;
     }
 
     private static List<Path> allSources(List<Path> roots) throws IOException {
@@ -174,6 +190,9 @@ final class BuildTool {
         if (TEST_MAIN.isBlank()) throw new IOException("Set test.main in build.properties to a test runner main class");
         RunOptions options = RunOptions.parse(args, TEST_MAIN);
         build();
+        List<Path> protectedPaths = protectedProjectPaths();
+        protectedPaths.add(CLASSES_DIR);
+        FileUtils.validateBuildOutput(TEST_CLASSES_DIR, BUILD_DIR, protectedPaths);
         if (Files.isDirectory(TEST_DIR) && !FileUtils.javaFiles(TEST_DIR).isEmpty())
             compile(List.of(TEST_DIR), TEST_CLASSES_DIR, CLASSES_DIR.toString());
         else FileUtils.deleteTree(TEST_CLASSES_DIR);
@@ -186,7 +205,11 @@ final class BuildTool {
     }
 
     private static int makeJar() throws IOException, InterruptedException {
-        Path jar = BUILD_DIR.resolve(JAR_NAME); Files.createDirectories(jar.getParent()); Files.deleteIfExists(jar);
+        Path jar = BUILD_DIR.resolve(JAR_NAME).normalize();
+        List<Path> protectedPaths = protectedProjectPaths();
+        protectedPaths.add(CLASSES_DIR);
+        FileUtils.validateBuildOutput(jar, BUILD_DIR, protectedPaths);
+        Files.createDirectories(jar.getParent()); Files.deleteIfExists(jar);
         List<String> cmd = new ArrayList<>(List.of("jar", "--create", "--file", jar.toString()));
         if (!MAIN.isBlank()) cmd.addAll(List.of("--main-class", MAIN));
         String manifest = CONFIG.getProperty("jar.manifest", "").trim();
@@ -298,7 +321,6 @@ final class CommandRunner {
 final class FileUtils {
     private FileUtils() {}
 
-    public static boolean exists(Path path) { return Files.exists(path); }
     public static void createDirectories(Path path) throws IOException { Files.createDirectories(path); }
 
     public static List<Path> javaFiles(Path root) throws IOException {
@@ -317,6 +339,41 @@ final class FileUtils {
                 if (Files.isDirectory(path)) Files.createDirectories(target);
                 else Files.copy(path, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
+        }
+    }
+
+    /** Only permit generated output below build/, and never overwrite project inputs. */
+    public static void validateBuildOutput(Path target, Path buildDir, List<Path> protectedPaths) throws IOException {
+        Path build = buildDir.toAbsolutePath().normalize();
+        Path output = target.toAbsolutePath().normalize();
+        if (output.equals(build) || !output.startsWith(build))
+            throw new IOException("Refusing destructive output outside build/: " + output);
+        validateNoSymlinkPath(output, build);
+        for (Path protectedPath : protectedPaths) {
+            Path input = protectedPath.toAbsolutePath().normalize();
+            if (output.startsWith(input) || input.startsWith(output))
+                throw new IOException("Build output " + output + " overlaps configured input/output " + input);
+        }
+    }
+
+    /** Refuse clean if build/ is a symlink or contains/overlaps configured project inputs. */
+    public static void validateClean(Path buildDir, List<Path> protectedPaths) throws IOException {
+        Path build = buildDir.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(build)) throw new IOException("Refusing to clean symbolic-link build directory: " + build);
+        for (Path protectedPath : protectedPaths) {
+            Path input = protectedPath.toAbsolutePath().normalize();
+            if (input.startsWith(build) || build.startsWith(input))
+                throw new IOException("Refusing to clean build/: it overlaps configured path " + input);
+        }
+    }
+
+    private static void validateNoSymlinkPath(Path target, Path buildDir) throws IOException {
+        if (Files.isSymbolicLink(buildDir)) throw new IOException("Refusing output through symbolic-link build directory: " + buildDir);
+        Path current = buildDir;
+        for (Path part : buildDir.relativize(target)) {
+            current = current.resolve(part);
+            if (Files.isSymbolicLink(current))
+                throw new IOException("Refusing output through symbolic link: " + current);
         }
     }
 
