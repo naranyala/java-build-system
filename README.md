@@ -46,6 +46,25 @@ java build.java test --jvm -Dsample.mode=ci -- first "two words"
 java build.java exec -- java -version
 ```
 
+### Debugging and larger build tools
+
+`run` and `test` pass repeated `--jvm` options directly to the JVM. For example, start the app with a local JDWP listener and attach an IDE debugger:
+
+```sh
+java build.java run --jvm '-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=localhost:5005'
+```
+
+The listener is opt-in; use a loopback address and do not expose a debug port to an untrusted network. `test` accepts the same `--jvm` option.
+
+For a project that needs Maven, Gradle, or another tool, `exec` can invoke it with explicit arguments:
+
+```sh
+java build.java exec -- mvn test
+java build.java exec -- gradle build
+```
+
+The external tool must already be installed/on `PATH` (or invoked by an explicit wrapper command). `exec` uses the project root as working directory, does not start a shell, and returns the subprocess exit code. When adopting Maven or Gradle as the authoritative build, keep dependency and build configuration there rather than duplicating it in `build.properties`; use this utility only for workflows it still owns, or migrate fully. This tool does not translate its configuration into theirs.
+
 Arguments are passed as process arguments, not shell text. `exec` does not invoke a shell; to use pipes or redirection, explicitly run a shell, for example `java build.java exec -- sh -c 'echo hello | sort'`.
 
 ## Configuration
@@ -88,6 +107,18 @@ java -Dbuild.profile=release build.java build
 ### Dependency behavior
 
 Dependencies are explicit local paths; the tool does not download or resolve artifacts. Compile and runtime classpaths can differ. A normal executable JAR contains the project’s compiled classes and resources, **not its dependencies**; use an explicit runtime classpath or distribution if external libraries are needed at runtime.
+
+## Examples and usability checks
+
+The [`examples/`](examples/README.md) directory contains focused projects for basic builds, CLI arguments, resources/tests/JARs, profiles, local dependencies, JDWP debugging, and Maven/Gradle delegation. Each standalone helper example has its own copy of `build.java`; refresh copies after changing the root implementation:
+
+```sh
+for f in examples/*/build.java; do cp build.java "$f"; done
+```
+
+Run the automated smoke checks from the repository root with `sh scripts/check-examples.sh`. They require JDK 17+, verify copies are in sync, exercise key commands/failure statuses, and run Maven/Gradle samples only when those tools are installed. Maven/Gradle checks may need network access to resolve plugins; they are optional integrations, not core requirements.
+
+The checks are currently shell-based and best suited to Unix-like environments. Windows path separators, Unicode/space-containing project paths, and Windows subprocess behavior still need dedicated verification; do not treat passing the script as proof of Windows compatibility. External commands are passed as argument lists without an implicit shell. `exec` returns the child's status; launch errors and invalid usage are reported by the helper. `run`/`test` return the application/runner status, while configuration errors use status 2 and build/tool failures use status 1 (interruption uses 130).
 
 ## Examples
 

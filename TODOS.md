@@ -18,6 +18,17 @@ This roadmap records likely work, not a commitment to implement every idea. The 
 3. Cross-platform clean-checkout checks for the existing examples.
 4. Review the project scope before accepting further features.
 
+## External tooling and debugging
+
+- [x] Add runnable examples for JDWP debugging and explicit Maven/Gradle delegation under `examples/`; document the ownership boundary and prerequisites.
+
+- [x] Document opt-in JDWP debugging through `run`/`test` JVM options, including a loopback safety note.
+- [x] Document direct Maven/Gradle invocation through `exec`, prerequisites, working directory, and exit-code behavior.
+- [x] Clarify build ownership: when an external system is authoritative, do not duplicate its dependency/build configuration here.
+- [ ] Add a focused debugger-attach example only if it can be maintained portably without requiring an IDE or opening a network-facing debug port.
+- [ ] Add automated checks for external command argument forwarding, missing commands, and subprocess exit-code propagation.
+- [ ] Consider a dedicated Maven/Gradle task only if real users demonstrate that `exec` is insufficient; otherwise retain generic delegation and avoid dual configuration.
+
 ## Configuration and CLI
 
 - [ ] Validate property names/values and reject unknown profiles rather than silently accepting typos.
@@ -38,14 +49,17 @@ This roadmap records likely work, not a commitment to implement every idea. The 
 
 - [x] Validate destructive build outputs: only write generated outputs under `build/`, reject symlinked output paths, and refuse clean when configured inputs overlap the build directory.
 - [ ] Exercise whitespace/Unicode paths and platform path separators.
-- [ ] Add automated clean-checkout checks for the core and maintained examples without introducing a mandatory third-party test framework.
-- [ ] Verify subprocess argument boundaries and failure exit statuses.
+- [x] Add dependency-free smoke checks for core workflows and maintained examples (`scripts/check-examples.sh`).
+- [x] Check that standalone example copies of `build.java` match the root version.
+- [x] Exercise subprocess failure-status propagation in the smoke checks.
+- [ ] Expand automated checks for missing-tool diagnostics, paths with spaces/Unicode, and Windows path/process behavior.
+- [ ] Validate all examples on clean checkouts across supported operating systems; current smoke script is Unix-oriented and external Maven/Gradle checks are optional.
 
 ## Documentation and maintenance
 
 - [ ] Add a license and contribution guidance.
-- [ ] Keep the README configuration reference aligned with actual behavior.
-- [ ] Reduce copied utility drift across standalone examples; document a simple way to refresh example copies from the maintained `build.java`.
+- [ ] Keep the README configuration reference aligned with actual behavior; review documented exit statuses against subprocess launch and failure cases.
+- [x] Document how to refresh standalone utility copies and check for drift.
 - [ ] Keep examples focused; do not add examples for deferred capabilities until implemented and justified.
 - [ ] Review the size and complexity of `build.java` before adding another subsystem.
 
